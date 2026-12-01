@@ -7,10 +7,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.models.event import Event
+from app.models.guest import Guest
 from app.models.media import Media
 from app.models.share_link import ShareLink
 from app.schemas.event import EventOut, EventSettings, EventStats
-from app.schemas.media import MediaOut
+from app.schemas.media import AIInfo, GuestRef, MediaOut
 from app.schemas.share import ShareLinkOut
 
 settings = get_settings()
@@ -20,27 +21,51 @@ def guest_upload_url(event: Event) -> str:
     return f"{settings.FRONTEND_URL}/e/{event.event_token}"
 
 
+def photographer_url(token: str) -> str:
+    return f"{settings.FRONTEND_URL}/p/{token}"
+
+
 def share_url(token: str) -> str:
     return f"{settings.FRONTEND_URL}/share/{token}"
 
 
-def media_out(m: Media) -> MediaOut:
+def media_out(m: Media, *, include_ai: bool = True) -> MediaOut:
     return MediaOut(
         id=m.id,
         media_type=m.media_type,
         url=m.cloudinary_url,
         thumbnail_url=m.thumbnail_url,
         status=m.status,
+        source=m.source,
+        origin=m.origin,
+        guest=GuestRef(id=m.guest.id, name=m.guest.display_name) if m.guest is not None else None,
+        photographer_name=m.photographer_name,
         width=m.width,
         height=m.height,
         duration=m.duration,
         file_size=m.file_size,
+        ai=AIInfo(
+            quality_score=m.quality_score,
+            flags=m.ai_flags or [],
+            tags=m.ai_tags or [],
+            caption=m.ai_caption,
+            checked=m.ai_checked_at is not None,
+        )
+        if include_ai
+        else None,
         uploaded_at=m.uploaded_at,
     )
 
 
 def event_settings(event: Event) -> EventSettings:
-    return EventSettings(require_approval=event.require_approval)
+    return EventSettings(
+        require_approval=event.require_approval,
+        disposable_mode=event.disposable_mode,
+        shot_limit=event.shot_limit,
+        reveal_at=event.reveal_at,
+        ai_assist=event.ai_assist,
+        face_search=event.face_search_enabled,
+    )
 
 
 async def event_stats(db: AsyncSession, event_ids: list[uuid.UUID]) -> dict[uuid.UUID, EventStats]:
@@ -62,6 +87,11 @@ async def event_stats(db: AsyncSession, event_ids: list[uuid.UUID]) -> dict[uuid
     for eid, photos, videos, pending, approved, hidden in rows:
         s = stats[eid]
         s.photos, s.videos, s.pending, s.approved, s.hidden = photos, videos, pending, approved, hidden
+    guest_rows = await db.execute(
+        select(Guest.event_id, func.count()).where(Guest.event_id.in_(event_ids)).group_by(Guest.event_id)
+    )
+    for eid, n in guest_rows:
+        stats[eid].guests = n
     return stats
 
 

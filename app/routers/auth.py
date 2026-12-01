@@ -2,7 +2,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Response, Request, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -16,6 +16,7 @@ from app.schemas.auth import (
     TokenResponse,
     UserResponse,
 )
+from app.services.plans import plan_for, plan_out
 from app.utils.tokens import new_event_token
 from app.utils.auth import (
     hash_password,
@@ -208,5 +209,14 @@ async def logout(request: Request, response: Response):
 
 
 @router.get("/me", response_model=UserResponse)
-async def get_me(current_user: User = Depends(get_current_user)):
-    return current_user
+async def get_me(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    events = (
+        await db.execute(select(func.count()).select_from(Event).where(Event.owner_id == current_user.id))
+    ).scalar_one()
+    return UserResponse(
+        id=current_user.id,
+        username=current_user.username,
+        created_at=current_user.created_at,
+        plan=plan_out(plan_for(current_user)),
+        usage={"events": events},
+    )

@@ -13,11 +13,20 @@ from app.config import get_settings
 _ROUTE_LIMITS: list[tuple[str, int, int]] = [
     ("/api/auth/login", 5, 60),
     ("/api/auth/register", 3, 60),
-    ("/api/media/upload/", 30, 60),     # prefix match
+    ("/api/media/upload/", 30, 60),     # legacy guest upload, prefix match
+]
+
+# Rules matched on the path's last segment, for routes with ids in the middle.
+_SUFFIX_LIMITS: list[tuple[str, int, int]] = [
+    ("/find-me", 10, 60),
+    ("/join", 20, 60),
+    ("/media/upload", 240, 60),   # host bulk upload
+    ("/upload", 120, 60),         # guest / photographer upload (venue Wi-Fi shares one IP)
+    ("/download.zip", 5, 60),
 ]
 
 _AUTHENTICATED_LIMIT = (100, 60)
-_PUBLIC_LIMIT = (60, 60)
+_PUBLIC_LIMIT = (120, 60)
 
 # In-memory store: {key: [timestamp, ...]}
 _requests: dict[str, list[float]] = defaultdict(list)
@@ -40,6 +49,9 @@ def _get_limit_for_path(path: str, has_auth: bool) -> tuple[int, int]:
     """Return (max_requests, window_seconds) for a given path."""
     for route_prefix, max_req, window in _ROUTE_LIMITS:
         if path.startswith(route_prefix):
+            return (max_req, window)
+    for suffix, max_req, window in _SUFFIX_LIMITS:
+        if path.endswith(suffix):
             return (max_req, window)
 
     if has_auth:

@@ -13,3 +13,6 @@ httpx
 qrcode[pil]
 Pillow
 pydantic-settings
+numpy
+opencv-python-headless
+pgvector

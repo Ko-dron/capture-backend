@@ -21,6 +21,7 @@ TEST_DB = os.environ.get(
 os.environ["DATABASE_URL"] = TEST_DB
 os.environ["RATE_LIMIT_ENABLED"] = "false"
 os.environ["DB_NULLPOOL"] = "true"
+os.environ["BACKGROUND_JOBS"] = "false"
 os.environ["SECRET_KEY"] = "test-secret"
 os.environ["FRONTEND_URL"] = "https://ora.test"
 os.environ.setdefault("AI_PROVIDER", "none")

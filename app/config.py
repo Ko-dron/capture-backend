@@ -22,8 +22,23 @@ class Settings(BaseSettings):
     # Extra allowed origins, comma separated.
     EXTRA_CORS_ORIGINS: str = "http://localhost:5173,https://capture-i9wg.onrender.com"
 
+    # AI helpers. Providers are tried in order; one without a key is skipped.
+    # With no keys set, only the local OpenCV checks run.
+    AI_PROVIDER: str = "gemini,openrouter"
+    GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-2.5-flash"
+    OPENROUTER_API_KEY: str = ""
+    OPENROUTER_MODEL: str = "google/gemini-2.5-flash"
+
+    # Find my photos: URL of the private face worker (app/face). Empty = feature off.
+    FACE_SERVICE_URL: str = ""
+    FACE_SERVICE_SECRET: str = ""
+    # Cosine distance under which two faces count as the same person.
+    FACE_MATCH_DISTANCE: float = 0.55
+
     # Tests turn these off.
     RATE_LIMIT_ENABLED: bool = True
+    BACKGROUND_JOBS: bool = True
     DB_NULLPOOL: bool = False
 
     model_config = {

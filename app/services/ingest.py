@@ -1,9 +1,13 @@
 """One upload pipeline for every way media gets into an event
 (guest camera, guest camera roll, host bulk upload, photographer link)."""
+import hashlib
+import re
 import secrets
 from dataclasses import dataclass
 
 from fastapi import HTTPException, UploadFile, status
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.event import Event
@@ -78,6 +82,55 @@ async def store_media(
     db.add(media)
     await db.flush()
     return media
+
+
+_CLIENT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+
+
+def clean_client_id(client_id: str | None) -> str | None:
+    if client_id is None or client_id == "":
+        return None
+    if not _CLIENT_ID_RE.match(client_id):
+        raise HTTPException(status_code=422, detail="Invalid client_id")
+    return client_id
+
+
+async def find_by_client_id(db: AsyncSession, event: Event, client_id: str | None) -> Media | None:
+    if not client_id:
+        return None
+    return (
+        await db.execute(select(Media).where(Media.event_id == event.id, Media.client_id == client_id))
+    ).scalar_one_or_none()
+
+
+async def ingest_upload(
+    db: AsyncSession,
+    event: Event,
+    prepared: PreparedFile,
+    *,
+    status_: str,
+    client_id: str | None = None,
+    **fields,
+) -> tuple[Media, bool]:
+    """Store an upload once. With a client_id, a retry of the same file returns
+    the first stored row instead of creating a duplicate. Returns (media, created)."""
+    existing = await find_by_client_id(db, event, client_id)
+    if existing is not None:
+        return existing, False
+
+    # Same client_id -> same Cloudinary public_id, so a retry overwrites rather than duplicates.
+    public_id = hashlib.sha256(f"{event.id}:{client_id}".encode()).hexdigest()[:24] if client_id else None
+    try:
+        async with db.begin_nested():
+            media = await store_media(
+                db, event, prepared, status_=status_, public_id=public_id, client_id=client_id, **fields
+            )
+    except IntegrityError:
+        existing = await find_by_client_id(db, event, client_id)
+        if existing is None:
+            raise
+        return existing, False
+    return media, True
 
 
 async def delete_media_assets(items: list[Media]) -> None:

@@ -8,10 +8,20 @@ from app.schemas.auth import EventType, reject_html
 
 class EventSettings(BaseModel):
     require_approval: bool = True
+    disposable_mode: bool = False
+    shot_limit: int | None = None
+    reveal_at: datetime | None = None
+    ai_assist: bool = True
+    face_search: bool = False
 
 
 class EventSettingsPatch(BaseModel):
     require_approval: bool | None = None
+    disposable_mode: bool | None = None
+    shot_limit: int | None = Field(None, ge=1, le=500)
+    reveal_at: datetime | None = None
+    ai_assist: bool | None = None
+    face_search: bool | None = None
 
 
 class EventStats(BaseModel):
@@ -72,3 +82,22 @@ class EventUpdate(BaseModel):
     @classmethod
     def _v_name(cls, v):
         return _clean_name(v)
+
+
+class ActivityOut(BaseModel):
+    kind: str
+    actor: str | None
+    count: int
+    at: datetime
+
+
+class GuestOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    uploads: int
+    joined_at: datetime
+
+
+class PhotographerLinkOut(BaseModel):
+    url: str | None
+    token: str | None

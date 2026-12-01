@@ -84,5 +84,7 @@ class UserResponse(BaseModel):
     id: uuid.UUID
     username: str
     created_at: datetime
+    plan: dict | None = None
+    usage: dict | None = None
 
     model_config = {"from_attributes": True}

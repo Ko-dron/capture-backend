@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models import Base
@@ -26,6 +26,19 @@ class Event(Base):
 
     # Settings
     require_approval: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    disposable_mode: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    shot_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    reveal_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    # AI helpers (quality checks, moderation hints, tags, captions). Faces are
+    # never sent to AI providers; face search is a separate, local feature.
+    ai_assist: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # Selfie "Find my photos". Off by default; host must turn it on.
+    face_search_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    faces_purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    # Upload-only link for a hired photographer (null = no link issued).
+    photographer_token: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
@@ -37,7 +50,7 @@ class Event(Base):
     owner = relationship("User", back_populates="events")
 
     # Settings that PATCH may set back to null.
-    NULLABLE_SETTINGS: frozenset[str] = frozenset()
+    NULLABLE_SETTINGS: frozenset[str] = frozenset({"shot_limit", "reveal_at"})
 
     def status_at(self, now: datetime | None = None) -> str:
         now = now or datetime.now(timezone.utc)
@@ -50,6 +63,16 @@ class Event(Base):
     @property
     def status(self) -> str:
         return self.status_at()
+
+    def is_developed(self, now: datetime | None = None) -> bool:
+        """Disposable mode hides guests' own shots until reveal_at (or until the
+        event ends when no reveal time is set). Hosts always see everything."""
+        if not self.disposable_mode:
+            return True
+        now = now or datetime.now(timezone.utc)
+        if self.reveal_at is not None:
+            return self.reveal_at <= now
+        return self.status_at(now) == "ended"
 
     @property
     def is_ended(self) -> bool:

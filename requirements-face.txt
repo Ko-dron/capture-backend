@@ -1,0 +1,4 @@
+# Face worker only (Render private service). Not needed by the web API.
+-r requirements.txt
+insightface==0.7.3
+onnxruntime
