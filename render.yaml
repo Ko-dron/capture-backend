@@ -4,6 +4,7 @@ services:
     runtime: python
     buildCommand: pip install -r requirements.txt
     startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
     envVars:
       - key: DATABASE_URL
         sync: false
@@ -17,5 +18,30 @@ services:
         sync: false
       - key: FRONTEND_URL
         sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: FACE_SERVICE_URL
+        sync: false
+      - key: FACE_SERVICE_SECRET
+        sync: false
       - key: PYTHON_VERSION
         value: "3.11.9"
+
+  # Find my photos worker. Paid private service (needs ~2 GB RAM for the model),
+  # so it is left commented out. Uncomment to create it, then set
+  # FACE_SERVICE_URL on the web service to http://ora-face:10000
+  # - type: pserv
+  #   name: ora-face
+  #   runtime: python
+  #   plan: standard
+  #   buildCommand: pip install -r requirements-face.txt
+  #   startCommand: uvicorn app.face.worker:app --host 0.0.0.0 --port 10000
+  #   envVars:
+  #     - key: DATABASE_URL
+  #       sync: false
+  #     - key: FACE_SERVICE_SECRET
+  #       sync: false
+  #     - key: PYTHON_VERSION
+  #       value: "3.11.9"
