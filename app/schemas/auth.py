@@ -2,13 +2,13 @@ import re
 import uuid
 from datetime import datetime
 from enum import Enum
-from pydantic import BaseModel, Field, field_validator
 
+from pydantic import BaseModel, Field, field_validator
 
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
 
 
-def _reject_html(value: str, field_name: str) -> str:
+def reject_html(value: str, field_name: str) -> str:
     """Reject any input containing HTML tags."""
     if _HTML_TAG_RE.search(value):
         raise ValueError(f"{field_name} must not contain HTML tags")
@@ -26,14 +26,15 @@ class EventType(str, Enum):
 class RegisterRequest(BaseModel):
     username: str = Field(..., min_length=3, max_length=50, pattern=r"^[a-zA-Z0-9_]+$")
     password: str = Field(..., min_length=8, max_length=128)
-    event_name: str = Field(..., min_length=1, max_length=100)
-    event_type: EventType
+    # Older clients still send these. When present, a first event is created.
+    event_name: str | None = Field(None, max_length=100)
+    event_type: EventType | None = None
 
     @field_validator("username")
     @classmethod
     def validate_username(cls, v: str) -> str:
         v = v.strip()
-        _reject_html(v, "Username")
+        reject_html(v, "Username")
         if not v.replace("_", "").isalnum():
             raise ValueError("Username can only contain letters, numbers, and underscores")
         return v
@@ -51,10 +52,12 @@ class RegisterRequest(BaseModel):
 
     @field_validator("event_name")
     @classmethod
-    def validate_event_name(cls, v: str) -> str:
+    def validate_event_name(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
         v = v.strip()
-        _reject_html(v, "Event name")
-        return v
+        reject_html(v, "Event name")
+        return v or None
 
 
 class LoginRequest(BaseModel):
@@ -80,9 +83,8 @@ class RefreshRequest(BaseModel):
 class UserResponse(BaseModel):
     id: uuid.UUID
     username: str
-    event_name: str
-    event_type: str
-    event_token: str
     created_at: datetime
+    plan: dict | None = None
+    usage: dict | None = None
 
     model_config = {"from_attributes": True}

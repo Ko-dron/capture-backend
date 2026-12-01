@@ -29,6 +29,23 @@ class UploadResult:
     cloudinary_url: str
     cloudinary_public_id: str
     thumbnail_url: str
+    width: int | None = None
+    height: int | None = None
+    duration: float | None = None
+
+
+def _to_result(result: dict) -> UploadResult:
+    thumbnail_url = result.get("secure_url", "")
+    if result.get("eager"):
+        thumbnail_url = result["eager"][0].get("secure_url", result["secure_url"])
+    return UploadResult(
+        cloudinary_url=result["secure_url"],
+        cloudinary_public_id=result["public_id"],
+        thumbnail_url=thumbnail_url,
+        width=result.get("width"),
+        height=result.get("height"),
+        duration=result.get("duration"),
+    )
 
 
 async def _retry_upload(upload_fn, *args, **kwargs):
@@ -57,62 +74,37 @@ async def _retry_upload(upload_fn, *args, **kwargs):
     raise last_error
 
 
-async def upload_image(file_bytes: bytes, filename: str, user_id: str) -> UploadResult:
-    """Upload an image to Cloudinary with thumbnail transformation."""
+async def upload_image(file_bytes: bytes, folder: str, public_id: str) -> UploadResult:
+    """Upload an image with a 400px square thumbnail. Re-uploading the same
+    public_id overwrites, which keeps retried uploads from duplicating assets."""
     result = await _retry_upload(
         cloudinary.uploader.upload,
         file_bytes,
-        folder=f"capture/{user_id}/photos",
+        folder=folder,
         resource_type="image",
-        public_id=filename.rsplit(".", 1)[0] if "." in filename else filename,
-        eager=[
-            {"width": 400, "height": 400, "crop": "fill", "quality": "auto"},
-        ],
+        public_id=public_id,
+        overwrite=True,
+        eager=[{"width": 400, "height": 400, "crop": "fill", "quality": "auto"}],
         eager_async=False,
     )
-
-    # Get thumbnail URL from eager transformation
-    thumbnail_url = result.get("secure_url", "")
-    if result.get("eager") and len(result["eager"]) > 0:
-        thumbnail_url = result["eager"][0].get("secure_url", result["secure_url"])
-
-    return UploadResult(
-        cloudinary_url=result["secure_url"],
-        cloudinary_public_id=result["public_id"],
-        thumbnail_url=thumbnail_url,
-    )
+    return _to_result(result)
 
 
-async def upload_video(file_bytes: bytes, filename: str, user_id: str) -> UploadResult:
-    """Upload a video to Cloudinary with video thumbnail transformation."""
+async def upload_video(file_bytes: bytes, folder: str, public_id: str) -> UploadResult:
+    """Upload a video with a jpg poster thumbnail."""
     result = await _retry_upload(
         cloudinary.uploader.upload,
         file_bytes,
-        folder=f"capture/{user_id}/videos",
+        folder=folder,
         resource_type="video",
-        public_id=filename.rsplit(".", 1)[0] if "." in filename else filename,
+        public_id=public_id,
+        overwrite=True,
         eager=[
-            {
-                "width": 400,
-                "height": 400,
-                "crop": "fill",
-                "format": "jpg",
-                "start_offset": "0",
-            },
+            {"width": 400, "height": 400, "crop": "fill", "format": "jpg", "start_offset": "0"},
         ],
         eager_async=False,
     )
-
-    # Get thumbnail URL from eager transformation
-    thumbnail_url = result.get("secure_url", "")
-    if result.get("eager") and len(result["eager"]) > 0:
-        thumbnail_url = result["eager"][0].get("secure_url", result["secure_url"])
-
-    return UploadResult(
-        cloudinary_url=result["secure_url"],
-        cloudinary_public_id=result["public_id"],
-        thumbnail_url=thumbnail_url,
-    )
+    return _to_result(result)
 
 
 async def delete_media(public_id: str, resource_type: str = "image") -> bool:
