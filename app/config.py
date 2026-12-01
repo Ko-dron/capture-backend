@@ -19,6 +19,12 @@ class Settings(BaseSettings):
     CLOUDINARY_API_KEY: str = ""
     CLOUDINARY_API_SECRET: str = ""
     FRONTEND_URL: str = "http://localhost:5173"
+    # Extra allowed origins, comma separated.
+    EXTRA_CORS_ORIGINS: str = "http://localhost:5173,https://capture-i9wg.onrender.com"
+
+    # Tests turn these off.
+    RATE_LIMIT_ENABLED: bool = True
+    DB_NULLPOOL: bool = False
 
     model_config = {
         "env_file": ".env",
@@ -27,6 +33,11 @@ class Settings(BaseSettings):
 
     def model_post_init(self, __context) -> None:
         self.DATABASE_URL = _normalize_db_url(self.DATABASE_URL)
+
+    @property
+    def cors_origins(self) -> list[str]:
+        extra = [o.strip().rstrip("/") for o in self.EXTRA_CORS_ORIGINS.split(",") if o.strip()]
+        return list(dict.fromkeys([self.FRONTEND_URL.rstrip("/"), *extra]))
 
 
 @lru_cache()

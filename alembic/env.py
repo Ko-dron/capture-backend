@@ -7,10 +7,10 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from alembic import context
 
 from app.config import get_settings
-from app.models import Base
+from app.models import Base, import_all_models
 
 # Import all models so Alembic can detect them
-from app.models import user, media, share_link, upload_session  # noqa: F401
+import_all_models()
 
 config = context.config
 

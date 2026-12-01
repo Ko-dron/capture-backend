@@ -1,4 +1,3 @@
-import secrets
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
@@ -8,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.database import get_db
+from app.models.event import Event
 from app.models.user import User
 from app.schemas.auth import (
     RegisterRequest,
@@ -16,6 +16,7 @@ from app.schemas.auth import (
     TokenResponse,
     UserResponse,
 )
+from app.utils.tokens import new_event_token
 from app.utils.auth import (
     hash_password,
     verify_password,
@@ -115,19 +116,24 @@ async def register(
             detail="Username already taken",
         )
 
-    event_token = secrets.token_urlsafe(48)
-    qr_code_data = f"{settings.FRONTEND_URL}/upload/{event_token}"
-
     user = User(
         username=data.username,
         password_hash=hash_password(data.password),
-        event_name=data.event_name,
-        event_type=data.event_type.value,
-        event_token=event_token,
-        qr_code_data=qr_code_data,
     )
     db.add(user)
     await db.flush()
+
+    # Older clients register with an event in one step; keep that working.
+    if data.event_name:
+        db.add(
+            Event(
+                owner_id=user.id,
+                name=data.event_name,
+                event_type=(data.event_type.value if data.event_type else "other"),
+                event_token=new_event_token(),
+            )
+        )
+        await db.flush()
 
     token_data = {"sub": str(user.id)}
     access_token = create_access_token(token_data)

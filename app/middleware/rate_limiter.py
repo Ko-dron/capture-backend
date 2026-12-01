@@ -6,6 +6,8 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
+from app.config import get_settings
+
 
 # Rate limit rules: (max_requests, window_seconds)
 _ROUTE_LIMITS: list[tuple[str, int, int]] = [
@@ -64,6 +66,8 @@ def _cleanup_old_entries(now: float) -> None:
 
 class RateLimiterMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
+        if not get_settings().RATE_LIMIT_ENABLED:
+            return await call_next(request)
         path = request.url.path
         client_ip = _get_client_ip(request)
         has_auth = "authorization" in request.headers

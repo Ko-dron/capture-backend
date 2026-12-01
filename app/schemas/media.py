@@ -1,45 +1,35 @@
 import uuid
 from datetime import datetime
+from typing import Literal
+
 from pydantic import BaseModel
 
 
-class MediaResponse(BaseModel):
+class MediaOut(BaseModel):
     id: uuid.UUID
     media_type: str
-    cloudinary_url: str
+    url: str
     thumbnail_url: str | None
-    file_size: int | None
-    is_approved: bool
-    quality_score: float | None
-    rejection_reason: str | None
+    status: str
+    width: int | None = None
+    height: int | None = None
+    duration: float | None = None
+    file_size: int | None = None
     uploaded_at: datetime
-
-    model_config = {"from_attributes": True}
-
-
-class MediaUploadResponse(BaseModel):
-    media_id: str
-    media_type: str
-    cloudinary_url: str
-    thumbnail_url: str | None
-    file_size: int
-    is_approved: bool
-    quality_score: float | None = None
-    rejection_reason: str | None = None
-    message: str
 
 
 class MediaListResponse(BaseModel):
-    media: list[MediaResponse]
+    media: list[MediaOut]
     total: int
     page: int
     per_page: int
     total_pages: int
 
 
-class MediaStatsResponse(BaseModel):
-    total_uploads: int
-    approved: int
-    rejected: int
-    total_photos: int
-    total_videos: int
+class BulkActionRequest(BaseModel):
+    ids: list[uuid.UUID]
+    action: Literal["approve", "hide", "delete", "pending"]
+
+
+class BulkActionResponse(BaseModel):
+    updated: int
